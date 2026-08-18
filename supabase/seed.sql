@@ -1,0 +1,2 @@
+-- Phase 0 intentionally does not insert production-like users or secrets.
+-- Use the documented OWNER bootstrap flow after Supabase Auth is configured.
