@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import {
   BarChart3,
   CalendarDays,
@@ -9,6 +10,7 @@ import {
   Share2,
 } from "lucide-react";
 import { createControlServerClient } from "@/lib/supabase/server";
+import { signOutAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -23,20 +25,24 @@ const navigation = [
 ];
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
-  let isAuthenticated = false;
-
-  try {
-    const supabase = await createControlServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    isAuthenticated = Boolean(user);
-  } catch {
-    isAuthenticated = false;
+  const supabase = await createControlServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect("/login");
   }
 
-  if (!isAuthenticated) {
-    redirect("/login");
+  const { data: membership, error } = await supabase
+    .from("workspace_members")
+    .select("workspace_id, role")
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  if (!membership) {
+    redirect("/login?error=workspace_access_required");
   }
 
   return (
@@ -48,7 +54,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </div>
         <nav className="mt-8 space-y-1">
           {navigation.map((item) => (
-            <a
+            <Link
               key={item.href}
               href={item.enabled ? item.href : "#"}
               aria-disabled={!item.enabled}
@@ -60,14 +66,22 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
             >
               <item.icon size={17} aria-hidden />
               {item.label}
-              {!item.enabled && <span className="ml-auto text-xs">Phase 1+</span>}
-            </a>
+              {!item.enabled && <span className="ml-auto text-xs">Planned</span>}
+            </Link>
           ))}
         </nav>
       </aside>
       <div className="lg:pl-72">
-        <header className="border-b border-zinc-200 bg-white px-6 py-4">
-          <p className="text-sm font-medium text-zinc-950">Foundation Console</p>
+        <header className="flex items-center justify-between border-b border-zinc-200 bg-white px-6 py-4">
+          <div>
+            <p className="text-sm font-medium text-zinc-950">Control Console</p>
+            <p className="mt-1 text-xs text-zinc-500">{membership.role}</p>
+          </div>
+          <form action={signOutAction}>
+            <button className="text-sm font-medium text-zinc-600 hover:text-zinc-950" type="submit">
+              Sign out
+            </button>
+          </form>
         </header>
         <main className="px-6 py-8">{children}</main>
       </div>

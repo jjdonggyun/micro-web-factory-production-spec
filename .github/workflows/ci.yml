@@ -38,8 +38,47 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Start Local Supabase
+        run: pnpm exec supabase start
+
+      - name: Export Local Runtime Environment
+        shell: bash
+        run: |
+          status_json="$(pnpm exec supabase status -o json)"
+          echo "APP_ENV=local" >> "$GITHUB_ENV"
+          echo "APP_URL=http://localhost:3000" >> "$GITHUB_ENV"
+          echo "ROOT_DOMAIN=localhost" >> "$GITHUB_ENV"
+          echo "LOG_LEVEL=info" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' <<< "$status_json")" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(jq -r '.PUBLISHABLE_KEY' <<< "$status_json")" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$(jq -r '.SECRET_KEY' <<< "$status_json")" >> "$GITHUB_ENV"
+          echo "CRON_SECRET=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "SOCIAL_TOKEN_ENCRYPTION_KEY_V1=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "SOCIAL_TOKEN_ACTIVE_KEY_VERSION=1" >> "$GITHUB_ENV"
+          echo "MARKETING_GLOBAL_ENABLED=false" >> "$GITHUB_ENV"
+          echo "PUBLISHING_GLOBAL_ENABLED=false" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_CONTROL_API_URL=http://localhost:3000" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SITE_URL=http://localhost:3001" >> "$GITHUB_ENV"
+          echo "LOCAL_BOOTSTRAP_EMAIL=owner@local.test" >> "$GITHUB_ENV"
+          echo "LOCAL_BOOTSTRAP_PASSWORD=$(openssl rand -base64 32 | tr -d '\n')Aa1!" >> "$GITHUB_ENV"
+
+      - name: Reset and Bootstrap Local Database
+        run: |
+          pnpm exec supabase db reset --local
+          pnpm bootstrap:local -- --write-env
+
+      - name: Supabase Advisors
+        run: pnpm exec supabase db advisors --local --type all --level warn --fail-on warn
+
+      - name: Supabase Integration
+        run: pnpm test:integration
+
       - name: Install Playwright Chromium
         run: pnpm exec playwright install chromium
 
       - name: E2E
         run: pnpm test:e2e
+
+      - name: Stop Local Supabase
+        if: always()
+        run: pnpm exec supabase stop

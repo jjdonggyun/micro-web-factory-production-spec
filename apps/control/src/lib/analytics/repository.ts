@@ -34,38 +34,42 @@ export class SupabaseAnalyticsRepository implements AnalyticsRepository {
     };
   }
 
-  async insertEvents(events: AnalyticsEventInsert[]): Promise<void> {
+  async insertEvents(events: AnalyticsEventInsert[]): Promise<number> {
     if (events.length === 0) {
-      return;
+      return 0;
     }
 
-    const { error } = await this.supabase.from("analytics_events").upsert(
-      events.map((event) => ({
-        workspace_id: event.workspaceId,
-        site_id: event.siteId,
-        event_id: event.eventId,
-        session_id: event.sessionId,
-        anonymous_id: event.anonymousId,
-        event_name: event.eventName,
-        occurred_at: event.occurredAt,
-        received_at: event.receivedAt,
-        page_url: event.pageUrl,
-        referrer: event.referrer,
-        utm_source: event.utmSource,
-        utm_medium: event.utmMedium,
-        utm_campaign: event.utmCampaign,
-        utm_content: event.utmContent,
-        redirect_slug: event.redirectSlug,
-        device_type: event.deviceType,
-        country_code: event.countryCode,
-        properties: event.properties as Json,
-      })),
-      { onConflict: "site_id,event_id", ignoreDuplicates: true },
-    );
+    const { data, error } = await this.supabase
+      .from("analytics_events")
+      .upsert(
+        events.map((event) => ({
+          workspace_id: event.workspaceId,
+          site_id: event.siteId,
+          event_id: event.eventId,
+          session_id: event.sessionId,
+          anonymous_id: event.anonymousId,
+          event_name: event.eventName,
+          occurred_at: event.occurredAt,
+          received_at: event.receivedAt,
+          page_url: event.pageUrl,
+          referrer: event.referrer,
+          utm_source: event.utmSource,
+          utm_medium: event.utmMedium,
+          utm_campaign: event.utmCampaign,
+          utm_content: event.utmContent,
+          redirect_slug: event.redirectSlug,
+          device_type: event.deviceType,
+          country_code: event.countryCode,
+          properties: event.properties as Json,
+        })),
+        { onConflict: "site_id,event_id", ignoreDuplicates: true },
+      )
+      .select("id");
 
     if (error) {
       throw error;
     }
+    return data.length;
   }
 }
 

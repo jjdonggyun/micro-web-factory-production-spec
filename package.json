@@ -2,6 +2,7 @@
   "name": "micro-web-factory",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@10.11.0",
   "engines": {
     "node": ">=22.0.0",
@@ -10,19 +11,24 @@
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
-    "lint": "turbo lint",
-    "typecheck": "turbo typecheck",
+    "lint": "eslint scripts tests playwright.config.ts eslint.config.mjs --max-warnings=0 && turbo lint",
+    "typecheck": "tsc -p scripts/tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit && turbo typecheck",
     "test": "turbo test",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
     "create:site": "tsx scripts/create-site.ts",
+    "bootstrap:local": "tsx scripts/bootstrap-local.ts",
     "env:verify": "tsx scripts/verify-env.ts",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > packages/db/src/database.types.ts"
   },
   "devDependencies": {
+    "@factory/config": "workspace:*",
+    "@factory/db": "workspace:*",
     "@eslint/js": "9.39.2",
     "@next/eslint-plugin-next": "15.5.23",
     "@playwright/test": "1.57.0",
+    "@supabase/supabase-js": "2.112.3",
     "@types/node": "22.19.3",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
@@ -32,11 +38,13 @@
     "jsdom": "27.3.0",
     "postcss": "8.5.6",
     "prettier": "3.7.4",
+    "supabase": "2.115.0",
     "tailwindcss": "3.4.19",
     "tsx": "4.21.0",
     "turbo": "2.10.11",
     "typescript": "5.9.3",
     "typescript-eslint": "8.50.0",
-    "vitest": "4.1.11"
+    "vitest": "4.1.11",
+    "zod": "4.2.1"
   }
 }

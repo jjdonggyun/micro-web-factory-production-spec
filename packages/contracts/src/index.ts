@@ -44,22 +44,47 @@ export type SiteConfig = z.infer<typeof siteConfigSchema>;
 export const analyticsConsentSchema = z.enum(["unknown", "essential-only", "analytics"]);
 export type AnalyticsConsent = z.infer<typeof analyticsConsentSchema>;
 
-export const analyticsEventNameSchema = z.enum([
-  "page_view",
-  "tool_start",
-  "tool_complete",
-  "result_view",
-  "share_click",
-  "redirect_click",
+export const analyticsEventNameSchema = z.union([
+  z.enum([
+    "page_view",
+    "session_start",
+    "tool_start",
+    "tool_complete",
+    "result_view",
+    "share_click",
+    "outbound_click",
+    "ad_impression",
+    "affiliate_click",
+    "purchase",
+    "error",
+    "redirect_click",
+  ]),
+  z.string().regex(/^custom\.[a-z0-9][a-z0-9_.-]{0,79}$/),
 ]);
 export type AnalyticsEventName = z.infer<typeof analyticsEventNameSchema>;
 
 export const analyticsEventPropertiesSchema = z
-  .record(z.string().min(1).max(80), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+  .record(
+    z.string().min(1).max(80),
+    z.union([z.string().max(2048), z.number().finite(), z.boolean(), z.null()]),
+  )
   .default({})
+  .superRefine((properties, context) => {
+    if (Object.keys(properties).length > 50) {
+      context.addIssue({ code: "custom", message: "Analytics properties exceed 50 keys." });
+    }
+    if (new TextEncoder().encode(JSON.stringify(properties)).byteLength > 8192) {
+      context.addIssue({ code: "custom", message: "Analytics properties exceed 8192 bytes." });
+    }
+  })
   .refine(
     (properties) =>
-      Object.keys(properties).every((key) => !/email|name|phone|password|token|secret/i.test(key)),
+      Object.keys(properties).every(
+        (key) =>
+          !/(?:^|[_-])(email|full[_-]?name|phone|address|birth|ssn|password|token|secret|authorization|cookie|api[_-]?key)(?:$|[_-])/i.test(
+            key,
+          ),
+      ),
     "Analytics properties must not include PII or secrets.",
   );
 
@@ -86,7 +111,7 @@ export type AnalyticsEvent = z.infer<typeof analyticsEventSchema>;
 
 export const analyticsBatchSchema = z.object({
   siteKey: z.string().min(16),
-  events: z.array(analyticsEventSchema).min(1).max(25),
+  events: z.array(analyticsEventSchema).min(1).max(20),
 });
 export type AnalyticsBatch = z.infer<typeof analyticsBatchSchema>;
 

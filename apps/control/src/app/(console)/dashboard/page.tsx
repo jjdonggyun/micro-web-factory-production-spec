@@ -9,8 +9,8 @@ export default async function DashboardPage() {
       <div>
         <h1 className="text-2xl font-semibold text-zinc-950">Dashboard</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-600">
-          Foundation health for workspace-backed micro web operations. SNS publishing and analytics
-          dashboards are intentionally gated until Phase 1 and later.
+          Thirty-day workspace analytics from verified daily rollups. Content and social publishing
+          remain disabled until their production workflows are available.
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
@@ -41,7 +41,7 @@ export default async function DashboardPage() {
           <div className="mt-4"><StatusPill tone="neutral">Disabled</StatusPill></div>
         </section>
       </div>
-      <EmptyState title="Phase 0 operating surface">
+      <EmptyState title="Phase 1 operating surface">
         Analytics ingestion, redirect tracking, and daily rollups are active Phase 1 surfaces.
         Content, calendar, and social publishing remain disabled until later phases.
       </EmptyState>
@@ -53,10 +53,14 @@ async function getKpi() {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 30);
   const supabase = await createControlServerClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("analytics_daily_rollups")
     .select("visitors, pageviews, completions, shares, outbound_clicks")
     .gte("date", since.toISOString().slice(0, 10));
+
+  if (error) {
+    throw error;
+  }
 
   return (data ?? []).reduce(
     (accumulator, row) => ({

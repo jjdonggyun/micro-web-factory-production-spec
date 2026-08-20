@@ -1,5 +1,25 @@
 import { z } from "zod";
 
+export const siteDefinitionSchema = z.object({
+  slug: z.string().regex(/^[a-z0-9-]{2,80}$/),
+  name: z.string().min(1).max(120),
+  defaultLocale: z.string().min(2).max(20),
+  timezone: z.string().min(1).max(80),
+  category: z.string().min(1).max(80),
+  seo: z.object({
+    title: z.string().min(1).max(120),
+    description: z.string().min(1).max(320),
+  }),
+  analytics: z.object({ enabled: z.boolean() }),
+  sharing: z.object({ enabled: z.boolean() }),
+});
+
+export type SiteDefinition = z.infer<typeof siteDefinitionSchema>;
+
+export function defineSite(input: SiteDefinition): SiteDefinition {
+  return siteDefinitionSchema.parse(input);
+}
+
 export const siteRuntimeConfigSchema = z.object({
   siteKey: z.string().min(16),
   controlApiUrl: z.url(),
@@ -22,6 +42,9 @@ export type UtmInput = {
 
 export function buildUtmUrl(targetUrl: string, utm: UtmInput): string {
   const url = new URL(targetUrl);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("Redirect targets must be credential-free HTTP(S) URLs.");
+  }
   setParam(url, "utm_source", utm.source);
   setParam(url, "utm_medium", utm.medium);
   setParam(url, "utm_campaign", utm.campaign);

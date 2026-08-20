@@ -26,7 +26,12 @@ export default [
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.mjs", "apps/*/eslint.config.mjs"],
+          allowDefaultProject: [
+            "eslint.config.mjs",
+            "playwright.config.ts",
+            "vitest.integration.config.ts",
+            "apps/*/eslint.config.mjs",
+          ],
         },
         tsconfigRootDir: import.meta.dirname
       }

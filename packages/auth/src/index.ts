@@ -20,7 +20,7 @@ const minimumRoleByAction: Record<WorkspaceAction, WorkspaceRole> = {
   "workspace.manage": "OWNER",
   "site.read": "VIEWER",
   "site.create": "ADMIN",
-  "site.update": "EDITOR",
+  "site.update": "ADMIN",
   "audit.read": "ADMIN",
 };
 

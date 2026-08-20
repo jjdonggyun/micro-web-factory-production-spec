@@ -32,7 +32,7 @@ export type AnalyticsEventInsert = {
 
 export interface AnalyticsRepository {
   findSiteByPublicKey(siteKey: string): Promise<IngestionSite | null>;
-  insertEvents(events: AnalyticsEventInsert[]): Promise<void>;
+  insertEvents(events: AnalyticsEventInsert[]): Promise<number>;
 }
 
 export interface RateLimiter {
@@ -52,7 +52,8 @@ export async function ingestAnalyticsBatch(input: {
   logger: Logger;
 }) {
   const batch = analyticsBatchSchema.parse(input.request.body);
-  assertBatchEventIdsAreUnique(batch);
+  const events = deduplicateEvents(batch.events);
+  assertEventTimesAreAcceptable(events);
 
   const site = await input.repository.findSiteByPublicKey(batch.siteKey);
   if (!site) {
@@ -81,34 +82,53 @@ export async function ingestAnalyticsBatch(input: {
 
   if (!allowedByRateLimit) {
     throw new AppError({
-      kind: "RETRYABLE",
+      kind: "RATE_LIMIT",
       message: "Analytics rate limit exceeded.",
       publicMessage: "Too many analytics events.",
+      code: "RATE_LIMITED",
       retryable: true,
     });
   }
 
   const receivedAt = new Date().toISOString();
-  await input.repository.insertEvents(
-    batch.events.map((event) => mapEvent(site, event, receivedAt)),
+  const accepted = await input.repository.insertEvents(
+    events.map((event) => mapEvent(site, event, receivedAt)),
   );
 
   input.logger.info("analytics.ingest.accepted", {
     siteId: site.id,
     workspaceId: site.workspaceId,
-    eventCount: batch.events.length,
+    eventCount: accepted,
   });
 
-  return { accepted: batch.events.length };
+  return { accepted, rejected: 0 };
 }
 
-function assertBatchEventIdsAreUnique(batch: AnalyticsBatch) {
-  const uniqueIds = new Set(batch.events.map((event) => event.eventId));
-  if (uniqueIds.size !== batch.events.length) {
+function deduplicateEvents(events: AnalyticsBatch["events"]): AnalyticsEvent[] {
+  const unique = new Map<string, AnalyticsEvent>();
+  for (const event of events) {
+    if (!unique.has(event.eventId)) {
+      unique.set(event.eventId, event);
+    }
+  }
+  return [...unique.values()];
+}
+
+function assertEventTimesAreAcceptable(events: AnalyticsEvent[]) {
+  const now = Date.now();
+  const oldestAllowed = now - 7 * 24 * 60 * 60 * 1000;
+  const newestAllowed = now + 5 * 60 * 1000;
+  if (
+    events.some((event) => {
+      const occurredAt = new Date(event.occurredAt).getTime();
+      return occurredAt < oldestAllowed || occurredAt > newestAllowed;
+    })
+  ) {
     throw new AppError({
       kind: "VALIDATION",
-      message: "Duplicate event IDs in batch.",
+      message: "Analytics event timestamp is outside the accepted window.",
       publicMessage: "Invalid analytics payload.",
+      code: "INVALID_EVENT_TIMESTAMP",
     });
   }
 }

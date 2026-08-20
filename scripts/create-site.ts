@@ -1,92 +1,83 @@
-import { randomBytes } from "node:crypto";
+import { cp, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { parseServerEnv } from "@factory/config";
-import { createSupabaseAdminClient } from "@factory/db";
 
 const inputSchema = z.object({
-  workspaceId: z.uuid(),
   name: z.string().min(1).max(120),
   slug: z.string().regex(/^[a-z0-9-]{2,80}$/),
-  origin: z.url().refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
-  repositoryPath: z.string().min(1).default("apps/site-todays-color"),
-  status: z.enum(["DRAFT", "ACTIVE"]).default("ACTIVE"),
+  locale: z.string().min(2).max(20).default("ko-KR"),
+  timezone: z.string().min(1).max(80).default("Asia/Seoul"),
+  category: z.string().min(1).max(80).default("utility"),
 });
 
-const args = parseArgs(process.argv.slice(2));
-const input = inputSchema.parse({
-  workspaceId: args["workspace-id"],
-  name: args.name,
-  slug: args.slug,
-  origin: args.origin,
-  repositoryPath: args["repository-path"] ?? "apps/site-todays-color",
-  status: args.status ?? "ACTIVE",
+const root = fileURLToPath(new URL("..", import.meta.url));
+const input = inputSchema.parse(parseArgs(process.argv.slice(2)));
+const templateDirectory = resolve(root, "apps/site-template");
+const targetDirectory = resolve(root, `apps/site-${input.slug}`);
+
+await cp(templateDirectory, targetDirectory, {
+  recursive: true,
+  force: false,
+  errorOnExist: true,
+  filter: (source) => !/[\\/](?:node_modules|\.next|dist)(?:[\\/]|$)/.test(source),
 });
 
-const env = parseServerEnv(process.env);
-const supabase = createSupabaseAdminClient({
-  supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
-  serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
-});
+const packagePath = resolve(targetDirectory, "package.json");
+const packageJson = JSON.parse(await readFile(packagePath, "utf8")) as Record<string, unknown>;
+packageJson.name = `@factory/site-${input.slug}`;
+await writeFile(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
 
-const sitePublicKey = `site_pk_${randomBytes(24).toString("base64url")}`;
-const { data, error } = await supabase
-  .from("sites")
-  .insert({
-    workspace_id: input.workspaceId,
-    name: input.name,
-    slug: input.slug,
-    status: input.status,
-    site_public_key: sitePublicKey,
-    allowed_origins: [new URL(input.origin).origin],
-    repository_path: input.repositoryPath,
-    analytics_enabled: true,
-    marketing_enabled: false,
-  })
-  .select("id, site_public_key")
-  .single();
+await writeFile(
+  resolve(targetDirectory, "src/site.config.ts"),
+  `import { defineSite } from "@factory/site-core";\n\nexport default defineSite({\n  slug: ${JSON.stringify(input.slug)},\n  name: ${JSON.stringify(input.name)},\n  defaultLocale: ${JSON.stringify(input.locale)},\n  timezone: ${JSON.stringify(input.timezone)},\n  category: ${JSON.stringify(input.category)},\n  seo: {\n    title: ${JSON.stringify(input.name)},\n    description: ${JSON.stringify(`${input.name} micro web service.`)},\n  },\n  analytics: { enabled: true },\n  sharing: { enabled: true },\n});\n`,
+  "utf8",
+);
 
-if (error) {
-  throw error;
-}
+await writeFile(
+  resolve(targetDirectory, ".env.example"),
+  "NEXT_PUBLIC_SITE_KEY=site_public_key_from_control_plane\nNEXT_PUBLIC_CONTROL_API_URL=http://localhost:3000\nNEXT_PUBLIC_SITE_URL=http://localhost:3001\n",
+  "utf8",
+);
 
-await supabase.from("audit_logs").insert({
-  workspace_id: input.workspaceId,
-  actor_type: "SERVICE",
-  action: "site.create",
-  entity_type: "site",
-  entity_id: data.id,
-  metadata: {
-    slug: input.slug,
-    repositoryPath: input.repositoryPath,
-  },
-});
+await writeFile(
+  resolve(targetDirectory, "README.md"),
+  `# ${input.name}\n\nGenerated from \`apps/site-template\`. Register the site in the Control Plane separately, then configure the three public environment variables from \`.env.example\`.\n`,
+  "utf8",
+);
 
 console.log(
   JSON.stringify(
     {
-      id: data.id,
-      sitePublicKey: data.site_public_key,
-      allowedOrigin: new URL(input.origin).origin,
-      environment: {
-        NEXT_PUBLIC_SITE_KEY: data.site_public_key,
-        NEXT_PUBLIC_CONTROL_API_URL: env.APP_URL,
-        NEXT_PUBLIC_SITE_URL: input.origin,
-      },
+      slug: input.slug,
+      applicationPath: `apps/site-${input.slug}`,
+      packageName: `@factory/site-${input.slug}`,
     },
     null,
     2,
   ),
 );
 
-function parseArgs(values: string[]) {
+function parseArgs(values: string[]): Record<string, string> {
   const parsed: Record<string, string> = {};
-  for (let index = 0; index < values.length; index += 2) {
-    const key = values[index];
-    const value = values[index + 1];
-    if (!key?.startsWith("--") || !value) {
-      throw new Error("Arguments must be provided as --key value pairs.");
+  for (let index = 0; index < values.length; index += 1) {
+    const argument = values[index];
+    if (!argument?.startsWith("--")) {
+      throw new Error("Arguments must use --key=value or --key value syntax.");
     }
-    parsed[key.slice(2)] = value;
+
+    const equalsIndex = argument.indexOf("=");
+    if (equalsIndex > 2) {
+      parsed[argument.slice(2, equalsIndex)] = argument.slice(equalsIndex + 1);
+      continue;
+    }
+
+    const value = values[index + 1];
+    if (!value || value.startsWith("--")) {
+      throw new Error(`Missing value for ${argument}.`);
+    }
+    parsed[argument.slice(2)] = value;
+    index += 1;
   }
   return parsed;
 }

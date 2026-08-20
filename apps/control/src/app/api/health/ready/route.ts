@@ -13,7 +13,7 @@ export async function GET() {
         service: "control",
         appEnv: process.env.APP_ENV ?? "local",
         checkedAt,
-        checks: { env: { ok: false, message: envResult.message } },
+        checks: { env: { ok: false } },
       },
       { status: 503 },
     );
@@ -30,7 +30,7 @@ export async function GET() {
       checkedAt,
       checks: {
         env: { ok: true },
-        database: { ok: !error, message: error?.message },
+        database: { ok: !error },
       },
     },
     { status: error ? 503 : 200 },
@@ -39,10 +39,10 @@ export async function GET() {
 
 function parseEnvSafely():
   | { ok: true; env: ReturnType<typeof parseServerEnv> }
-  | { ok: false; message: string } {
+  | { ok: false } {
   try {
     return { ok: true, env: parseServerEnv(process.env) };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : "Invalid environment" };
+  } catch {
+    return { ok: false };
   }
 }

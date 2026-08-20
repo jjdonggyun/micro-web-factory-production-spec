@@ -11,6 +11,13 @@ Required server secrets:
 - `SOCIAL_TOKEN_ENCRYPTION_KEY_V1`
 - `SOCIAL_TOKEN_ACTIVE_KEY_VERSION`
 
+Local-only bootstrap credentials:
+
+- `LOCAL_BOOTSTRAP_EMAIL`
+- `LOCAL_BOOTSTRAP_PASSWORD`
+
+Never configure the local bootstrap variables in staging or production.
+
 ## Health
 
 Control app:
@@ -28,10 +35,12 @@ Today's Color:
 
 ## Analytics
 
-- `POST /api/v1/events` ingests batched anonymous events.
+- `POST /api/v1/events` ingests batched anonymous events using `X-Site-Key`, exact Origin validation, a 64 KiB body limit, schema validation, event deduplication, and a distributed database rate limit.
 - `GET /go/:slug` redirects and records redirect clicks.
 - `POST /api/cron/analytics-rollup` requires `Authorization: Bearer $CRON_SECRET`.
 - Raw analytics event retention is 90 days through `delete_expired_analytics_events`.
+
+Run `pnpm test:integration` after Local Supabase is bootstrapped. Run `pnpm test:e2e` to exercise the two real Next.js servers against the Local database.
 
 ## Incidents
 

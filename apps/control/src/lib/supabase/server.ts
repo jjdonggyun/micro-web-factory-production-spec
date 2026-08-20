@@ -18,9 +18,13 @@ export async function createControlServerClient() {
         return cookieStore.getAll();
       },
       setAll(values) {
-        values.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
-        });
+        try {
+          values.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
+        } catch {
+          // Middleware owns token refresh when this client runs in a Server Component.
+        }
       },
     },
   });

@@ -9,8 +9,8 @@ export default async function SitesPage() {
       <div>
         <h1 className="text-2xl font-semibold text-zinc-950">Sites</h1>
         <p className="mt-2 text-sm text-zinc-600">
-          Site records are workspace-scoped and protected by RLS. Site factory creation begins in
-          Phase 1.
+          Site records are workspace-scoped and protected by database authorization. Deployable site
+          applications are generated from the shared template.
         </p>
       </div>
       {sites.length > 0 ? (
@@ -31,7 +31,8 @@ export default async function SitesPage() {
         </div>
       ) : (
         <EmptyState title="No production site records loaded">
-          Bootstrap an OWNER workspace, then run `pnpm create:site` to register the first site.
+          Register a site through an authorized Control Plane workflow before deploying its generated
+          application.
         </EmptyState>
       )}
     </div>
@@ -40,10 +41,14 @@ export default async function SitesPage() {
 
 async function getSites() {
   const supabase = await createControlServerClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("sites")
     .select("id, name, slug, status")
     .order("created_at", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
 
   return data ?? [];
 }

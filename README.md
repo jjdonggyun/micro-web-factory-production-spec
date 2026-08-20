@@ -34,7 +34,7 @@ pnpm install
 
 ## Environment
 
-Create `.env.local` files from `.env.example` and register the same variables in Vercel for staging and production. Never commit real secrets.
+Create one ignored root `.env.local` from `.env.example`. Local Next.js apps and CLI scripts load it from the monorepo root. Register the corresponding values separately in each Vercel project for staging and production. Never commit real secrets.
 
 Server-only values include:
 
@@ -51,26 +51,28 @@ Public browser values include:
 - `NEXT_PUBLIC_CONTROL_API_URL`
 - `NEXT_PUBLIC_SITE_URL`
 
+`SUPABASE_SERVICE_ROLE_KEY` accepts the modern `sb_secret_*` key. The variable name is retained for compatibility with the architecture specification; it is server-only and must never enter a client bundle.
+
 ## Local Development
 
 ```bash
-supabase start
+pnpm exec supabase start
 pnpm db:reset
+pnpm bootstrap:local -- --write-env
 pnpm dev
 ```
 
-Control app runs on port `3000`; site template runs on port `3001`.
-Today's Color runs on port `3002`.
+Control runs on `http://localhost:3000`; Today's Color runs on `http://localhost:3001`. `bootstrap:local` creates or updates the Local Auth OWNER, workspace, membership, and site, then writes only ignored local environment values. It refuses non-local Supabase URLs.
 
 ## Create a Site
 
-After creating an OWNER workspace, register a site record:
+Generate a new deployable site application from the shared template:
 
 ```bash
-pnpm create:site --workspace-id <workspace_uuid> --name "Today's Color" --slug todays-color --origin https://color.example.com --repository-path apps/site-todays-color
+pnpm create:site -- --slug=random-food --name="오늘 뭐 먹지"
 ```
 
-The script prints the site public key and the public env values to set on the site deployment.
+The command only creates `apps/site-random-food` and its site config, env example, package metadata, and README. Database registration and deployment remain explicit Control Plane operations.
 
 ## Verify
 
@@ -78,12 +80,16 @@ The script prints the site public key and the public env values to set on the si
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm test:integration
 pnpm build
+pnpm test:e2e
 ```
+
+`test:integration` requires Local Supabase. Playwright starts the real Control and Today's Color servers and verifies Browser → API → Database, negative ingestion cases, redirect tracking, cron rollup, and operator login.
 
 ## Supabase
 
-Schema changes live in `supabase/migrations`. Do not change production schema manually in the dashboard. Phase 0 creates workspaces, workspace members, sites, audit logs, enums, constraints, indexes, triggers, and RLS policies. Phase 1 adds redirect links, analytics events, daily rollups, rate-limit storage, and service-role-only maintenance functions.
+Schema changes live in `supabase/migrations`. Do not change production schema manually in the dashboard. Phase 0 creates workspaces, workspace members, sites, audit logs, enums, constraints, indexes, triggers, and RLS policies. Phase 1 adds redirect links, analytics events, daily rollups, rate-limit storage, and service-only maintenance functions. Modern secret keys still require explicit SQL privileges on SQL-created tables; the migrations grant only the server role and RLS-protected operator roles that need access.
 
 ## Deployment
 

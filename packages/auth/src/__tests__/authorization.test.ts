@@ -9,4 +9,9 @@ describe("workspace authorization", () => {
   it("does not allow viewers to update sites", () => {
     expect(canPerformWorkspaceAction("VIEWER", "site.update")).toBe(false);
   });
+
+  it("reserves site administration for admins and owners", () => {
+    expect(canPerformWorkspaceAction("EDITOR", "site.update")).toBe(false);
+    expect(canPerformWorkspaceAction("ADMIN", "site.update")).toBe(true);
+  });
 });

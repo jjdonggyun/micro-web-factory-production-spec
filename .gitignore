@@ -12,3 +12,11 @@ test-results
 .vercel
 supabase/.branches
 supabase/.temp
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+secrets/

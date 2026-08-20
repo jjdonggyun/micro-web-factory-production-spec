@@ -1,4 +1,11 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import type { NextConfig } from "next";
+
+const rootLocalEnvPath = resolve(process.cwd(), "../../.env.local");
+if (existsSync(rootLocalEnvPath)) {
+  process.loadEnvFile(rootLocalEnvPath);
+}
 
 const scriptSrc =
   process.env.NODE_ENV === "production"

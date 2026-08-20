@@ -7,6 +7,7 @@ export type AppErrorKind =
   | "BUSINESS"
   | "INFRASTRUCTURE"
   | "EXTERNAL_API"
+  | "RATE_LIMIT"
   | "RETRYABLE"
   | "NON_RETRYABLE";
 
@@ -14,12 +15,16 @@ export class AppError extends Error {
   readonly kind: AppErrorKind;
   readonly publicMessage: string;
   readonly retryable: boolean;
+  readonly code: string;
+  readonly httpStatus: number | undefined;
 
   constructor(input: {
     kind: AppErrorKind;
     message: string;
     publicMessage?: string;
     retryable?: boolean;
+    code?: string;
+    httpStatus?: number;
     cause?: unknown;
   }) {
     super(input.message, { cause: input.cause });
@@ -27,6 +32,8 @@ export class AppError extends Error {
     this.kind = input.kind;
     this.publicMessage = input.publicMessage ?? "The request could not be completed.";
     this.retryable = input.retryable ?? input.kind === "RETRYABLE";
+    this.code = input.code ?? `${input.kind}_ERROR`;
+    this.httpStatus = input.httpStatus;
   }
 }
 
@@ -105,7 +112,13 @@ export function createLogger(baseContext: LogContext = {}, minLevel: LogLevel = 
   };
 }
 
-export function toSafeErrorResponse(error: unknown): { status: number; body: { error: string } } {
+export function toSafeErrorResponse(
+  error: unknown,
+  requestId?: string,
+): {
+  status: number;
+  body: { error: { code: string; message: string }; requestId?: string };
+} {
   if (error instanceof AppError) {
     const statusByKind: Record<AppErrorKind, number> = {
       VALIDATION: 400,
@@ -114,12 +127,25 @@ export function toSafeErrorResponse(error: unknown): { status: number; body: { e
       BUSINESS: 409,
       INFRASTRUCTURE: 503,
       EXTERNAL_API: 502,
+      RATE_LIMIT: 429,
       RETRYABLE: 503,
       NON_RETRYABLE: 400,
     };
 
-    return { status: statusByKind[error.kind], body: { error: error.publicMessage } };
+    return {
+      status: error.httpStatus ?? statusByKind[error.kind],
+      body: {
+        error: { code: error.code, message: error.publicMessage },
+        ...(requestId ? { requestId } : {}),
+      },
+    };
   }
 
-  return { status: 500, body: { error: "An internal error occurred." } };
+  return {
+    status: 500,
+    body: {
+      error: { code: "INTERNAL_ERROR", message: "An internal error occurred." },
+      ...(requestId ? { requestId } : {}),
+    },
+  };
 }

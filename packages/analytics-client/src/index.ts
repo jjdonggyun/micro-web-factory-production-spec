@@ -37,8 +37,9 @@ export function createAnalyticsClient(options: AnalyticsClientOptions) {
   const fetcher = options.fetcher ?? fetch;
   const flushSize = options.flushSize ?? 10;
   const flushIntervalMs = options.flushIntervalMs ?? 5000;
-  const sessionId = options.sessionId ?? createId();
-  const anonymousId = options.anonymousId ?? createId();
+  const sessionId = options.sessionId ?? getOrCreateBrowserId("sessionStorage", "mwf.analytics.session");
+  const anonymousId =
+    options.anonymousId ?? getOrCreateBrowserId("localStorage", "mwf.analytics.anonymous");
   let queue: AnalyticsEvent[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -47,29 +48,46 @@ export function createAnalyticsClient(options: AnalyticsClientOptions) {
       return;
     }
 
-    const events = queue;
-    queue = [];
-    if (timer) {
-      clearTimeout(timer);
-      timer = undefined;
+    const events = takeQueue();
+    const payload = analyticsBatchSchema.parse({ siteKey: options.siteKey, events });
+
+    try {
+      const response = await fetcher(options.endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-site-key": options.siteKey,
+        },
+        body: JSON.stringify(payload),
+        keepalive: payload.events.length <= 3,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Analytics ingestion failed with ${response.status}`);
+      }
+    } catch (error) {
+      restoreQueue(events);
+      throw error;
+    }
+  }
+
+  function flushWithBeacon(): boolean {
+    if (queue.length === 0) {
+      return true;
+    }
+    if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") {
+      return false;
     }
 
-    const payload = analyticsBatchSchema.parse({
-      siteKey: options.siteKey,
-      events,
-    });
-
-    const response = await fetcher(options.endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      keepalive: payload.events.length <= 3,
-    });
-
-    if (!response.ok) {
-      queue = [...events, ...queue].slice(0, 50);
-      throw new Error(`Analytics ingestion failed with ${response.status}`);
+    const payload = analyticsBatchSchema.parse({ siteKey: options.siteKey, events: queue });
+    const accepted = navigator.sendBeacon(
+      options.endpoint,
+      new Blob([JSON.stringify(payload)], { type: "text/plain;charset=UTF-8" }),
+    );
+    if (accepted) {
+      takeQueue();
     }
+    return accepted;
   }
 
   function scheduleFlush() {
@@ -104,7 +122,55 @@ export function createAnalyticsClient(options: AnalyticsClientOptions) {
     scheduleFlush();
   }
 
-  return { track, flush };
+  function dispose() {
+    if (!flushWithBeacon()) {
+      void flush().catch(() => undefined);
+    }
+    clearTimer();
+  }
+
+  function takeQueue(): AnalyticsEvent[] {
+    const events = queue;
+    queue = [];
+    clearTimer();
+    return events;
+  }
+
+  function restoreQueue(events: AnalyticsEvent[]) {
+    queue = [...events, ...queue].slice(0, 50);
+    scheduleFlush();
+  }
+
+  function clearTimer() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  }
+
+  return { track, flush, flushWithBeacon, dispose };
+}
+
+function getOrCreateBrowserId(
+  storageName: "localStorage" | "sessionStorage",
+  key: string,
+): string {
+  if (typeof window === "undefined") {
+    return createId();
+  }
+
+  try {
+    const storage = window[storageName];
+    const existing = storage.getItem(key);
+    if (existing && existing.length >= 8 && existing.length <= 120) {
+      return existing;
+    }
+    const id = createId();
+    storage.setItem(key, id);
+    return id;
+  } catch {
+    return createId();
+  }
 }
 
 function createId(): string {

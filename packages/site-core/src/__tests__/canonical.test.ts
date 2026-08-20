@@ -28,4 +28,9 @@ describe("buildCanonicalUrl", () => {
   it("rejects unsafe redirect slugs", () => {
     expect(() => buildRedirectUrl("https://control.example.com", "../x")).toThrow();
   });
+
+  it("rejects executable and credential-bearing redirect targets", () => {
+    expect(() => buildUtmUrl("javascript:alert(1)", {})).toThrow();
+    expect(() => buildUtmUrl("https://user:password@example.com", {})).toThrow();
+  });
 });

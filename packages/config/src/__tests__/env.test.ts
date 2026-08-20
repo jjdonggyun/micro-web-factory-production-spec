@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseServerEnv } from "../index";
+import { parseLocalBootstrapEnv, parseServerEnv } from "../index";
 
 const validEnv = {
   APP_ENV: "local",
@@ -23,5 +23,40 @@ describe("parseServerEnv", () => {
     delete input.SUPABASE_SERVICE_ROLE_KEY;
 
     expect(() => parseServerEnv(input)).toThrow();
+  });
+
+  it("parses kill switches without treating the string false as enabled", () => {
+    expect(
+      parseServerEnv({
+        ...validEnv,
+        MARKETING_GLOBAL_ENABLED: "false",
+        PUBLISHING_GLOBAL_ENABLED: "true",
+      }),
+    ).toMatchObject({
+      MARKETING_GLOBAL_ENABLED: false,
+      PUBLISHING_GLOBAL_ENABLED: true,
+    });
+
+    expect(() =>
+      parseServerEnv({ ...validEnv, PUBLISHING_GLOBAL_ENABLED: "1" }),
+    ).toThrow();
+  });
+
+  it("only accepts explicit local bootstrap credentials", () => {
+    expect(
+      parseLocalBootstrapEnv({
+        APP_ENV: "local",
+        LOCAL_BOOTSTRAP_EMAIL: "owner@local.test",
+        LOCAL_BOOTSTRAP_PASSWORD: "a-secure-local-password",
+      }),
+    ).toMatchObject({ APP_ENV: "local" });
+
+    expect(() =>
+      parseLocalBootstrapEnv({
+        APP_ENV: "production",
+        LOCAL_BOOTSTRAP_EMAIL: "owner@example.com",
+        LOCAL_BOOTSTRAP_PASSWORD: "a-secure-local-password",
+      }),
+    ).toThrow();
   });
 });

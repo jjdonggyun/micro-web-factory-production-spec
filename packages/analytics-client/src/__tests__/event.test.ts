@@ -24,7 +24,7 @@ describe("validateAnalyticsEvent", () => {
   });
 
   it("batches events and posts them to the configured endpoint", async () => {
-    const calls: unknown[] = [];
+    const calls: { body: unknown; headers: Headers }[] = [];
     const client = createAnalyticsClient({
       siteKey: "site_pk_12345678901234567890",
       endpoint: "https://control.example.com/api/v1/events",
@@ -33,7 +33,7 @@ describe("validateAnalyticsEvent", () => {
         if (typeof init?.body !== "string") {
           throw new Error("Expected JSON string body.");
         }
-        calls.push(JSON.parse(init.body));
+        calls.push({ body: JSON.parse(init.body), headers: new Headers(init.headers) });
         return Promise.resolve(new Response(null, { status: 202 }));
       },
       sessionId: "session-12345678",
@@ -44,5 +44,6 @@ describe("validateAnalyticsEvent", () => {
     await client.flush();
 
     expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.get("x-site-key")).toBe("site_pk_12345678901234567890");
   });
 });

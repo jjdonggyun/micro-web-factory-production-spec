@@ -1,24 +1,35 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+
+const localEnvPath = resolve(process.cwd(), ".env.local");
+if (existsSync(localEnvPath)) {
+  process.loadEnvFile(localEnvPath);
+}
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  fullyParallel: true,
+  fullyParallel: false,
+  workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3102",
+    baseURL: "http://localhost:3001",
     trace: "on-first-retry",
   },
-  webServer: {
-    command: "pnpm --dir apps/site-todays-color exec next dev --hostname 127.0.0.1 --port 3102",
-    url: "http://127.0.0.1:3102",
-    env: {
-      NEXT_PUBLIC_SITE_KEY: "site_pk_12345678901234567890",
-      NEXT_PUBLIC_CONTROL_API_URL: "http://127.0.0.1:3999",
-      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3102",
+  webServer: [
+    {
+      command: "pnpm --dir apps/control exec next dev --hostname localhost --port 3000",
+      url: "http://localhost:3000/api/health/live",
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+    {
+      command: "pnpm --dir apps/site-todays-color exec next dev --hostname localhost --port 3001",
+      url: "http://localhost:3001/api/health/live",
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
   projects: [
     {
       name: "chromium",

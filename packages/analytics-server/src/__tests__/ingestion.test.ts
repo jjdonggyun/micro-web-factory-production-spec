@@ -18,7 +18,7 @@ const site: IngestionSite = {
 function repository(): AnalyticsRepository {
   return {
     findSiteByPublicKey: () => Promise.resolve(site),
-    insertEvents: () => Promise.resolve(),
+    insertEvents: () => Promise.resolve(1),
   };
 }
 
@@ -77,6 +77,6 @@ describe("ingestAnalyticsBatch", () => {
         rateLimiter,
         logger: createLogger(),
       }),
-    ).resolves.toEqual({ accepted: 1 });
+    ).resolves.toEqual({ accepted: 1, rejected: 0 });
   });
 });

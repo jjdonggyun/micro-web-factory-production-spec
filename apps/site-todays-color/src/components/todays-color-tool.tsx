@@ -29,12 +29,27 @@ export function TodaysColorTool({ initialColor }: { initialColor: DailyColor }) 
     analytics?.track({
       ...pageViewInput,
     });
+  }, [analytics]);
+
+  useEffect(() => {
     analytics?.track({
       eventName: "result_view",
       pageUrl: window.location.href,
       properties: { colorId: color.id },
     });
   }, [analytics, color.id]);
+
+  useEffect(() => {
+    if (!analytics) {
+      return;
+    }
+    const flushOnPageHide = () => analytics.flushWithBeacon();
+    window.addEventListener("pagehide", flushOnPageHide);
+    return () => {
+      window.removeEventListener("pagehide", flushOnPageHide);
+      analytics.dispose();
+    };
+  }, [analytics]);
 
   function viewNextColor() {
     analytics?.track({
@@ -64,7 +79,13 @@ export function TodaysColorTool({ initialColor }: { initialColor: DailyColor }) 
       url: window.location.href,
     };
     if (navigator.share) {
-      await navigator.share(shareData);
+      try {
+        await navigator.share(shareData);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          throw error;
+        }
+      }
     } else {
       await navigator.clipboard.writeText(`${shareData.text} ${shareData.url}`);
     }
